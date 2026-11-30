@@ -1,0 +1,147 @@
+#compdef dot
+
+_dot_skills_packages() {
+  setopt localoptions extendedglob
+
+  local skillsfile="${opt_args[-f]:-${opt_args[--file]:-${ZSH:-$HOME/.dotfiles}/skills/Skillsfile}}"
+  local i
+  for (( i = 1; i < ${#words}; i++ )); do
+    if [[ "${words[i]}" == (-f|--file) && -n "${words[i+1]}" ]]; then
+      skillsfile="${words[i+1]}"
+      break
+    fi
+  done
+  skillsfile="${skillsfile/#\~/$HOME}"
+
+  [[ -r "$skillsfile" ]] || return 1
+
+  local -a pkgs seen parts
+  local raw_line line directive id desc rest ver
+  while IFS= read -r raw_line || [[ -n "$raw_line" ]]; do
+    line="${raw_line%%#*}"
+    line="${line##[[:space:]]##}"
+    line="${line%%[[:space:]]##}"
+    [[ -z "$line" ]] && continue
+
+    parts=(${=line})
+    directive="${parts[1]}"
+    id=""
+    desc=""
+
+    case "$directive" in
+      marketplace)
+        (( ${#parts} >= 3 )) || continue
+        id="${parts[2]}"
+        desc="${parts[3]}"
+        ;;
+      plugin)
+        (( ${#parts} >= 2 )) || continue
+        id="${parts[2]#*@}"
+        desc="plugin marketplace"
+        ;;
+      skill)
+        (( ${#parts} >= 2 )) || continue
+        id="${parts[2]}"
+        rest="${parts[3,-1]}"
+        if (( ${seen[(Ie)$id]} )) && [[ -n "$rest" && "$rest" != "--all" ]]; then
+          id="${parts[2]}@${parts[3]}"
+        fi
+        desc="${rest:---all}"
+        ;;
+      impeccable)
+        ver="${parts[2]:-latest}"
+        id="impeccable"
+        desc="pbakaus/impeccable @ ${ver}"
+        ;;
+      *)
+        continue
+        ;;
+    esac
+
+    if [[ -n "$id" ]] && (( ! ${seen[(Ie)$id]} )); then
+      seen+=("$id")
+      pkgs+=("${id//:/\\:}:${desc//:/\\:}")
+    fi
+  done < "$skillsfile"
+
+  _describe -t packages 'skills package' pkgs
+}
+
+_dot_skills() {
+  local curcontext="$curcontext" state line
+  typeset -A opt_args
+
+  local -a subcommands
+  subcommands=(
+    'sync:Sync enabled skills for this machine (default)'
+    'select:Interactively choose target agents and skills'
+    'add:Enable and install package(s) from Skillsfile'
+    'remove:Disable and uninstall package(s) on this machine'
+    'update:Upgrade all enabled marketplaces, plugins, and skills'
+    'status:Show target agents, enabled packages, and versions'
+  )
+
+  _arguments -C \
+    '(-a --all)'{-a,--all}'[Enable all detected agents and all Skillsfile packages]' \
+    '(-f --file)'{-f,--file}'[Use an alternate Skillsfile]:Skillsfile:_files' \
+    '(-u --update)'{-u,--update}'[Upgrade all enabled marketplaces, plugins, and skills]' \
+    '(-s --status -l --list)'{-s,--status,-l,--list}'[Show target agents, enabled packages, and versions]' \
+    '(-h --help)'{-h,--help}'[Show help message]' \
+    '1:command:->cmd' \
+    '*::arg:->args'
+
+  case "$state" in
+    cmd)
+      _describe -t commands 'dot skills command' subcommands
+      ;;
+    args)
+      case "${line[1]}" in
+        add|remove|rm|uninstall)
+          _arguments \
+            '(-a --all)'{-a,--all}'[Enable all detected agents and all Skillsfile packages]' \
+            '(-f --file)'{-f,--file}'[Use an alternate Skillsfile]:Skillsfile:_files' \
+            '(-h --help)'{-h,--help}'[Show help message]' \
+            '*:package:_dot_skills_packages'
+          ;;
+        *)
+          _arguments \
+            '(-a --all)'{-a,--all}'[Enable all detected agents and all Skillsfile packages]' \
+            '(-f --file)'{-f,--file}'[Use an alternate Skillsfile]:Skillsfile:_files' \
+            '(-h --help)'{-h,--help}'[Show help message]'
+          ;;
+      esac
+      ;;
+  esac
+}
+
+_dot() {
+  local curcontext="$curcontext" state line
+  typeset -A opt_args
+
+  local -a subcommands
+  subcommands=(
+    'skills:Manage AI agent skills and plugins'
+  )
+
+  _arguments -C \
+    '(-e --edit)'{-e,--edit}'[Open dotfiles directory for editing]' \
+    '(-f --force)'{-f,--force}'[Run all steps unconditionally]' \
+    '(-h --help)'{-h,--help}'[Show help message and exit]' \
+    '1:command:->cmd' \
+    '*::arg:->args'
+
+  case "$state" in
+    cmd)
+      _describe -t commands 'dot command' subcommands
+      ;;
+    args)
+      case "${line[1]}" in
+        skills)
+          _dot_skills
+          ;;
+      esac
+      ;;
+  esac
+}
+
+_dot "$@"
