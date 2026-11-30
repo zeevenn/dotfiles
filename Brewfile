@@ -14,7 +14,6 @@ brew 'gh'                 # GitHub CLI
 brew 'nvim'               # Neovim
 brew 'tmux'               # Terminal multiplexer
 brew 'yazi'               # File manager
-brew 'gum'                # Pretty shell script prompts
 
 # Development tools
 brew 'fnm'                # Fast Node Manager

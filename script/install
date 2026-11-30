@@ -3,6 +3,9 @@ set -e
 
 cd "$(dirname "$0")"/.. || exit 1
 
+# shellcheck source=script/lib/ui.sh
+. "./script/lib/ui.sh"
+
 OPTIONAL_TOPICS=(java react-native flutter)
 
 is_optional() {
@@ -26,13 +29,15 @@ for arg in "$@"; do
 done
 
 SELECTED_TOPICS=()
-if [[ $INSTALL_ALL -eq 0 ]] && [[ -t 0 ]] && command -v gum &>/dev/null; then
-  echo ""
-  selected=$(gum choose --no-limit --header="Select optional topics to install:" "${OPTIONAL_TOPICS[@]}") || true
-  if [[ -n "$selected" ]]; then
-    while IFS= read -r topic; do
+if [[ $INSTALL_ALL -eq 0 ]] && [[ -t 0 ]] && [[ -t 2 ]]; then
+  ui_intro "dot install"
+  if selected="$(ui_multiselect "Select optional topics to install" "" "${OPTIONAL_TOPICS[@]}")"; then
+    for topic in $selected; do
       SELECTED_TOPICS+=("$topic")
-    done <<<"$selected"
+    done
+    ui_outro "Proceeding with install"
+  else
+    exit 130
   fi
 fi
 
