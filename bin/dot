@@ -13,7 +13,9 @@ dotfilesDirectory="$(cd "$(dirname "$parentDirectory")" && pwd -P)"
 displayUsageAndExit() {
   echo "dot -- dotfiles management"
   echo ""
-  echo "Usage: dot [options]"
+  echo "Usage:"
+  echo "  dot [options]"
+  echo "  dot skills [select|add|remove|--update|--status]"
   echo ""
   echo "Options:"
   echo "  -e, --edit    Open dotfiles directory for editing"
@@ -21,6 +23,12 @@ displayUsageAndExit() {
   echo "  -h, --help    Show this help message and exit"
   exit
 }
+
+if [ "${1:-}" = "skills" ]; then
+  shift
+  chmod +x "$dotfilesDirectory/skills/install.sh" 2>/dev/null || true
+  exec bash "$dotfilesDirectory/skills/install.sh" "$@"
+fi
 
 FORCE=""
 
@@ -88,6 +96,12 @@ else
   OPTIONAL_CHANGED=0
 fi
 
+if echo "$CHANGED_FILES" | grep -qE "^skills/"; then
+  SKILLS_CHANGED=1
+else
+  SKILLS_CHANGED=0
+fi
+
 # Set macOS defaults
 if should_run "$DEFAULTS_CHANGED"; then
   "$ZSH/macos/set-defaults.sh"
@@ -117,6 +131,10 @@ if should_run "$INSTALL_CHANGED"; then
   else
     "$ZSH/script/install"
   fi
+elif [ "$SKILLS_CHANGED" = "1" ] && [ -f "$ZSH/skills/install.sh" ]; then
+  echo "› skills/install.sh"
+  chmod +x "$ZSH/skills/install.sh" 2>/dev/null || true
+  bash "$ZSH/skills/install.sh"
 else
   echo "› skipping install (no changes)"
 fi

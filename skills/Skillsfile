@@ -1,0 +1,46 @@
+# ============================================================================
+# Skillsfile — Declarative AI Agent Skills & Plugins
+# ============================================================================
+# Single source of truth for global AI skills across Claude Code, Codex, and
+# Antigravity. Managed by `skills/install.sh` (or `dot skills`).
+#
+# Supported directives:
+#
+# 1. Native Marketplace Plugins (Claude Code + Codex + Antigravity zero-copy)
+#    marketplace <alias> <github_owner/repo>
+#    plugin      <plugin_name>@<alias>
+#
+# 2. Standard SKILL.md Repositories via skills.sh (`npx skills add -g -y`)
+#    skill <github_owner/repo> [--all | <skill_name> ...]
+#    Examples:
+#      skill vercel-labs/skills find-skills
+#      skill supabase/agent-skills --all
+#      skill mattpocock/skills tdd diagnose grill-me
+#
+# 3. Dedicated CLI Installers
+#    impeccable <version|latest> [extra_flags...]
+#      Pin a release (e.g. `4.12.0`) or use `latest` to track upstream on update.
+# ============================================================================
+
+# --- PM Skills (https://github.com/phuryn/pm-skills) ------------------------
+# Note: `pm-ai-shipping` is intentionally omitted (moved upstream to
+# `phuryn/product-engineering`).
+marketplace pm-skills phuryn/pm-skills
+plugin pm-product-discovery@pm-skills
+plugin pm-product-strategy@pm-skills
+plugin pm-execution@pm-skills
+plugin pm-market-research@pm-skills
+plugin pm-data-analytics@pm-skills
+plugin pm-go-to-market@pm-skills
+plugin pm-marketing-growth@pm-skills
+plugin pm-toolkit@pm-skills
+
+# --- Ponytail (https://github.com/DietrichGebert/ponytail) ------------------
+marketplace ponytail DietrichGebert/ponytail
+plugin ponytail@ponytail
+
+# --- Impeccable (https://github.com/pbakaus/impeccable) ---------------------
+impeccable latest --no-hooks
+
+# --- Additional Skills (add future skills below) ----------------------------
+# skill vercel-labs/skills find-skills

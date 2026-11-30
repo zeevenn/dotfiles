@@ -9,6 +9,7 @@ Mac setup for development. Inspired by [Zach Holman](https://github.com/holman)'
 - **Basic Tools**: Git configuration and SSH setup
 - **Development Tools**: Node.js, Python, Ruby, Rust, Docker, React Native
 - **System**: macOS defaults, proxy configuration, useful commands and scripts
+- **AI Skills**: Declarative `Skillsfile` managing skills & plugins across Claude Code, Codex, and Antigravity
 
 ## Improvements over Holman's dotfiles
 
@@ -143,6 +144,39 @@ outside this repository in `~/.cargo` and `~/.rustup`.
 Neovim enables LazyVim's Rust extra for rust-analyzer completion, navigation,
 diagnostics, formatting, and Cargo.toml dependency assistance. Open a Rust file
 after installation to load the language support.
+
+## AI Skills
+
+Global AI skills and plugins are declared in [`skills/Skillsfile`](skills/Skillsfile) and synced by [`skills/install.sh`](skills/install.sh) across **Claude Code**, **Codex**, and **Antigravity** (whichever are installed on the machine):
+
+- **Native Marketplace Plugins (`marketplace` + `plugin`)**: Installed natively in Claude Code and Codex (preserving slash namespaces and lifecycle hooks), and mounted zero-copy into Antigravity via `~/.gemini/config/skills.json` without duplicating files in `~/.agents/skills/`.
+- **Standard `SKILL.md` Packages (`skill`)**: Installed globally via `npx skills add -g` into `~/.agents/skills/` and `~/.claude/skills/`.
+- **Dedicated CLI Installers (`impeccable`)**: Runs Impeccable's official installer per agent build and warms its engine cache.
+
+### Included by Default
+
+| Source                                                 | Directive                           | Purpose                                                                                                |
+| ------------------------------------------------------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| [PM Skills](https://github.com/phuryn/pm-skills)       | `marketplace` + 8 `plugin` packs    | Discovery, strategy, execution, market research, analytics, GTM, marketing, and PM toolkit             |
+| [Ponytail](https://github.com/DietrichGebert/ponytail) | `marketplace` + `ponytail@ponytail` | Minimal, complete code changes, reviews, and repo audits (trust hooks via `/hooks` on first Codex run) |
+| [Impeccable](https://github.com/pbakaus/impeccable)    | `impeccable latest --no-hooks`      | Frontend design, critique, polish, and UI audits without background edit hooks                         |
+
+### Lifecycle & Commands
+
+`skills/Skillsfile` serves as the catalog, while each machine stores its own selected target agents, enabled packages, and managed receipt ledger in `~/.local/state/dotfiles-skills/` (outside Git):
+
+```bash
+dot skills                  # Sync enabled skills (prompts interactively on first run)
+dot skills select           # Re-select target agents & enabled packages on this machine
+dot skills add [pkg...]     # Enable & install package(s) from Skillsfile
+dot skills remove [pkg...]  # Uninstall package(s) from this machine
+dot skills --status         # Show target agents, enabled packages, and versions
+dot skills --update         # Upgrade all enabled marketplaces, plugins, and skills
+```
+
+- **First-Time Initialization**: Prompts interactively to pick which detected agents (`claude`, `codex`, `antigravity`) and which `Skillsfile` packages to enable on the current machine (for example, keeping a work laptop minimal).
+- **Switching Agents / Uninstalling**: Unchecking an agent or package via `dot skills select` (or running `dot skills remove`, or deleting an entry from `Skillsfile`) diffs against `~/.local/state/dotfiles-skills/managed.list` and uninstalls only items previously managed by `Skillsfile`, leaving manually installed skills untouched.
+- **Adding Future Skills**: Append a line to [`skills/Skillsfile`](skills/Skillsfile) and run `dot skills add <name>` (or `dot skills select`).
 
 ## ZSH Plugins
 

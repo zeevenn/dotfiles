@@ -2,3 +2,8 @@
 if [[ -r "${CARGO_HOME:-$HOME/.cargo}/env" ]]; then
   source "${CARGO_HOME:-$HOME/.cargo}/env"
 fi
+
+# Expose fnm's default Node to non-interactive shells (e.g. AI agent hooks in GUI apps).
+if [[ -d "$HOME/.local/share/fnm/aliases/default/bin" ]] && ! command -v node >/dev/null 2>&1; then
+  export PATH="$HOME/.local/share/fnm/aliases/default/bin:$PATH"
+fi

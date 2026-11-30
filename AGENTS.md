@@ -9,6 +9,7 @@ Personal dotfiles for macOS. See @README.md for features and usage.
 - `topic/*.zsh` - Shell configs auto-loaded by zsh
 - `topic/*.symlink` - Symlinked to `$HOME`
 - `topic/install.sh` - Run by `script/install`
+- `skills/Skillsfile` - Declarative AI agent skills & plugins synced via `dot skills`
 - `bin/` - Added to `$PATH`
 
 ## Neovim (LazyVim)
