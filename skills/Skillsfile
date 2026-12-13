@@ -44,3 +44,5 @@ impeccable latest --no-hooks
 
 # --- Additional Skills (add future skills below) ----------------------------
 # skill vercel-labs/skills find-skills
+skill expo/skills --all
+skill google-gemini/demolab --all

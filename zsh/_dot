@@ -64,6 +64,15 @@ _dot_skills_packages() {
     fi
   done < "$skillsfile"
 
+  local skill_md s_name
+  for skill_md in "${skillsfile:h}"/*/SKILL.md(N); do
+    s_name="${skill_md:h:t}"
+    if [[ -n "$s_name" ]] && (( ! ${seen[(Ie)$s_name]} )); then
+      seen+=("$s_name")
+      pkgs+=("${s_name//:/\\:}:local skill (skills/${s_name})")
+    fi
+  done
+
   _describe -t packages 'skills package' pkgs
 }
 

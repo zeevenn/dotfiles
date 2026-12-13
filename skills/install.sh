@@ -52,60 +52,66 @@ EOF
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    install | sync)
-      MODE="sync"
-      ;;
-    select | configure | config)
-      MODE="select"
-      ;;
-    add)
-      MODE="add"
-      shift
-      while [ $# -gt 0 ]; do
-        case "$1" in
-          -*) break ;;
-          *) ACTION_ARGS+=("$1"); shift ;;
-        esac
-      done
-      continue
-      ;;
-    remove | rm | uninstall)
-      MODE="remove"
-      shift
-      while [ $# -gt 0 ]; do
-        case "$1" in
-          -*) break ;;
-          *) ACTION_ARGS+=("$1"); shift ;;
-        esac
-      done
-      continue
-      ;;
-    update | -u | --update)
-      MODE="update"
-      ;;
-    status | list | -s | --status | -l | --list)
-      MODE="status"
-      ;;
-    -a | --all)
-      USE_ALL=1
-      ;;
-    -f | --file)
-      shift
-      if [ $# -eq 0 ]; then
-        echo "Missing path after --file" >&2
-        exit 1
-      fi
-      SKILLSFILE="$1"
-      ;;
-    -h | --help)
-      usage
-      exit 0
-      ;;
-    *)
-      echo "Unknown option or command: $1" >&2
-      usage >&2
+  install | sync)
+    MODE="sync"
+    ;;
+  select | configure | config)
+    MODE="select"
+    ;;
+  add)
+    MODE="add"
+    shift
+    while [ $# -gt 0 ]; do
+      case "$1" in
+      -*) break ;;
+      *)
+        ACTION_ARGS+=("$1")
+        shift
+        ;;
+      esac
+    done
+    continue
+    ;;
+  remove | rm | uninstall)
+    MODE="remove"
+    shift
+    while [ $# -gt 0 ]; do
+      case "$1" in
+      -*) break ;;
+      *)
+        ACTION_ARGS+=("$1")
+        shift
+        ;;
+      esac
+    done
+    continue
+    ;;
+  update | -u | --update)
+    MODE="update"
+    ;;
+  status | list | -s | --status | -l | --list)
+    MODE="status"
+    ;;
+  -a | --all)
+    USE_ALL=1
+    ;;
+  -f | --file)
+    shift
+    if [ $# -eq 0 ]; then
+      echo "Missing path after --file" >&2
       exit 1
-      ;;
+    fi
+    SKILLSFILE="$1"
+    ;;
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  *)
+    echo "Unknown option or command: $1" >&2
+    usage >&2
+    exit 1
+    ;;
   esac
   shift
 done
@@ -130,8 +136,7 @@ for bin_dir in \
   "$HOME/.npm-global/bin" \
   "$HOME/.local/share/fnm/aliases/default/bin" \
   "/opt/homebrew/bin" \
-  "/usr/local/bin"
-do
+  "/usr/local/bin"; do
   if [ -d "$bin_dir" ] && [[ ":$PATH:" != *":$bin_dir:"* ]]; then
     export PATH="$bin_dir:$PATH"
   fi
@@ -176,6 +181,10 @@ if [ "$DET_CLAUDE" -eq 1 ]; then DETECTED_AGENTS+=("claude"); fi
 if [ "$DET_CODEX" -eq 1 ]; then DETECTED_AGENTS+=("codex"); fi
 if [ "$DET_ANTIGRAVITY" -eq 1 ]; then DETECTED_AGENTS+=("antigravity"); fi
 
+DEFAULT_AGENTS=()
+if [ "$DET_CODEX" -eq 1 ]; then DEFAULT_AGENTS+=("codex"); fi
+if [ "$DET_ANTIGRAVITY" -eq 1 ]; then DEFAULT_AGENTS+=("antigravity"); fi
+
 if [ "${#DETECTED_AGENTS[@]}" -eq 0 ]; then
   warn "No supported AI agent (claude, codex, antigravity) found; skipping skills setup."
   exit 0
@@ -192,8 +201,8 @@ fi
 to_tilde_path() {
   local p="$1"
   case "$p" in
-    "$HOME"/*) printf '~/%s\n' "${p#"$HOME"/}" ;;
-    *) printf '%s\n' "$p" ;;
+  "$HOME"/*) printf '~/%s\n' "${p#"$HOME"/}" ;;
+  *) printf '%s\n' "$p" ;;
   esac
 }
 
@@ -201,8 +210,8 @@ word_in_list() {
   local needle="$1"
   local list="$2"
   case " $list " in
-    *" $needle "*) return 0 ;;
-    *) return 1 ;;
+  *" $needle "*) return 0 ;;
+  *) return 1 ;;
   esac
 }
 
@@ -230,6 +239,7 @@ MP_REPOS=()
 PLUGINS=()          # <plugin_name>@<alias>
 NPX_SKILLS=()       # <pkg_id>|<repo>|<args>
 IMPECCABLE_SPECS=() # <pkg_id>|<ver>|<extra_flags>
+LOCAL_SKILLS=()     # <skill_name> (skills/<skill_name>/SKILL.md)
 
 register_pkg() {
   local id="$1"
@@ -251,56 +261,69 @@ while IFS= read -r raw_line || [ -n "$raw_line" ]; do
   directive="${parts[0]}"
 
   case "$directive" in
-    marketplace)
-      if [ "${#parts[@]}" -lt 3 ]; then
-        warn "Invalid marketplace entry in Skillsfile: $line"
-        continue
-      fi
-      MP_ALIASES+=("${parts[1]}")
-      MP_REPOS+=("${parts[2]}")
-      register_pkg "${parts[1]}" "${parts[2]}"
-      ;;
-    plugin)
-      if [ "${#parts[@]}" -lt 2 ]; then
-        warn "Invalid plugin entry in Skillsfile: $line"
-        continue
-      fi
-      spec="${parts[1]}"
-      alias="${spec#*@}"
-      PLUGINS+=("$spec")
-      register_pkg "$alias" "plugin marketplace"
-      ;;
-    skill)
-      if [ "${#parts[@]}" -lt 2 ]; then
-        warn "Invalid skill entry in Skillsfile: $line"
-        continue
-      fi
-      repo="${parts[1]}"
-      rest=""
-      if [ "${#parts[@]}" -gt 2 ]; then
-        rest="${parts[*]:2}"
-      fi
-      pkg_id="$repo"
-      if line_in_array "$pkg_id" ${PKG_IDS[@]+"${PKG_IDS[@]}"} && [ -n "$rest" ] && [ "$rest" != "--all" ]; then
-        pkg_id="${repo}@${parts[2]}"
-      fi
-      NPX_SKILLS+=("${pkg_id}|${repo}|${rest}")
-      register_pkg "$pkg_id" "${rest:---all}"
-      ;;
-    impeccable)
-      ver="${parts[1]:-latest}"
-      rest=""
-      if [ "${#parts[@]}" -gt 2 ]; then
-        rest="${parts[*]:2}"
-      fi
-      IMPECCABLE_SPECS+=("impeccable|${ver}|${rest}")
-      register_pkg "impeccable" "pbakaus/impeccable @ ${ver}"
-      ;;
-    *)
-      warn "Unknown directive '$directive' in Skillsfile: $line"
-      ;;
+  marketplace)
+    if [ "${#parts[@]}" -lt 3 ]; then
+      warn "Invalid marketplace entry in Skillsfile: $line"
+      continue
+    fi
+    MP_ALIASES+=("${parts[1]}")
+    MP_REPOS+=("${parts[2]}")
+    register_pkg "${parts[1]}" "${parts[2]}"
+    ;;
+  plugin)
+    if [ "${#parts[@]}" -lt 2 ]; then
+      warn "Invalid plugin entry in Skillsfile: $line"
+      continue
+    fi
+    spec="${parts[1]}"
+    alias="${spec#*@}"
+    PLUGINS+=("$spec")
+    register_pkg "$alias" "plugin marketplace"
+    ;;
+  skill)
+    if [ "${#parts[@]}" -lt 2 ]; then
+      warn "Invalid skill entry in Skillsfile: $line"
+      continue
+    fi
+    repo="${parts[1]}"
+    rest=""
+    if [ "${#parts[@]}" -gt 2 ]; then
+      rest="${parts[*]:2}"
+    fi
+    pkg_id="$repo"
+    if line_in_array "$pkg_id" ${PKG_IDS[@]+"${PKG_IDS[@]}"} && [ -n "$rest" ] && [ "$rest" != "--all" ]; then
+      pkg_id="${repo}@${parts[2]}"
+    fi
+    NPX_SKILLS+=("${pkg_id}|${repo}|${rest}")
+    register_pkg "$pkg_id" "${rest:---all}"
+    ;;
+  impeccable)
+    ver="${parts[1]:-latest}"
+    rest=""
+    if [ "${#parts[@]}" -gt 2 ]; then
+      rest="${parts[*]:2}"
+    fi
+    IMPECCABLE_SPECS+=("impeccable|${ver}|${rest}")
+    register_pkg "impeccable" "pbakaus/impeccable @ ${ver}"
+    ;;
+  *)
+    warn "Unknown directive '$directive' in Skillsfile: $line"
+    ;;
   esac
 done <"$SKILLSFILE"
+
+for skill_dir in "$SCRIPT_DIR"/*/; do
+  [ -d "$skill_dir" ] || continue
+  skill_dir="${skill_dir%/}"
+  [ -f "$skill_dir/SKILL.md" ] || continue
+  s_name="$(basename "$skill_dir")"
+  if line_in_array "$s_name" ${PKG_IDS[@]+"${PKG_IDS[@]}"}; then
+    warn "Local skill '$s_name' conflicts with a Skillsfile package ID; skipping."
+    continue
+  fi
+  LOCAL_SKILLS+=("$s_name")
+  register_pkg "$s_name" "local skill (skills/$s_name)"
+done
 
 resolve_pkg_query() {
   local q="$1"
@@ -497,8 +520,7 @@ resolve_plugin_skills_dir() {
 
   for root in \
     "$HOME/.claude/plugins/marketplaces/$alias" \
-    "$HOME/.local/share/agent-marketplaces/$alias"
-  do
+    "$HOME/.local/share/agent-marketplaces/$alias"; do
     if [ ! -d "$root" ]; then
       continue
     fi
@@ -544,6 +566,28 @@ lockfile_skills_for_repo() {
   if [ "$HAS_JQ" -eq 1 ] && [ -f "$lock" ]; then
     jq -r --arg src "$repo" '.skills | to_entries[] | select(.value.source == $src) | .key' "$lock" 2>/dev/null || true
   fi
+}
+
+local_skill_is_linked() {
+  local dst="$1"
+  local src="$2"
+  [ -L "$dst" ] && [ "$(readlink "$dst")" = "$src" ]
+}
+
+sync_local_skill_link() {
+  local s_name="$1"
+  local src="$2"
+  local dst="$3"
+  if local_skill_is_linked "$dst" "$src"; then
+    return 0
+  fi
+  if [ -e "$dst" ] && [ ! -L "$dst" ]; then
+    warn "Skipping local skill '$s_name': $(to_tilde_path "$dst") exists and is not a symlink."
+    return 0
+  fi
+  mkdir -p "$(dirname "$dst")"
+  ln -sfn "$src" "$dst"
+  ok "Linked local skill '$s_name' -> $(to_tilde_path "$dst")"
 }
 
 # Collect pre-existing installations of a package when explicitly running `remove`
@@ -605,6 +649,17 @@ seed_prev_managed_for_package() {
       PREV_MANAGED+=("impeccable|agents|impeccable")
     fi
   fi
+
+  for s_name in ${LOCAL_SKILLS[@]+"${LOCAL_SKILLS[@]}"}; do
+    if [ "$s_name" = "$pkg" ]; then
+      if local_skill_is_linked "$HOME/.claude/skills/$s_name" "$SCRIPT_DIR/$s_name"; then
+        PREV_MANAGED+=("local|claude|$s_name")
+      fi
+      if local_skill_is_linked "$HOME/.agents/skills/$s_name" "$SCRIPT_DIR/$s_name"; then
+        PREV_MANAGED+=("local|agents|$s_name")
+      fi
+    fi
+  done
 }
 
 # ----------------------------------------------------------------------------
@@ -620,6 +675,24 @@ if [ "$MODE" = "status" ]; then
   fi
   echo ""
 
+  STAT_CLAUDE=0
+  STAT_CODEX=0
+  STAT_ANTIGRAVITY=0
+  if [ "$DET_CLAUDE" -eq 1 ] && { [ "$HAS_SELECTION_FILE" -eq 0 ] || word_in_list "claude" "$SELECTED_AGENTS"; }; then
+    STAT_CLAUDE=1
+  fi
+  if [ "$DET_CODEX" -eq 1 ] && { [ "$HAS_SELECTION_FILE" -eq 0 ] || word_in_list "codex" "$SELECTED_AGENTS"; }; then
+    STAT_CODEX=1
+  fi
+  if [ "$DET_ANTIGRAVITY" -eq 1 ] && { [ "$HAS_SELECTION_FILE" -eq 0 ] || word_in_list "antigravity" "$SELECTED_AGENTS"; }; then
+    STAT_ANTIGRAVITY=1
+  fi
+
+  pkg_is_enabled() {
+    local pkg_id="$1"
+    [ "$HAS_SELECTION_FILE" -eq 0 ] || word_in_list "$pkg_id" "$SELECTED_PACKAGES"
+  }
+
   if [ "${#MP_ALIASES[@]}" -gt 0 ]; then
     echo "Marketplaces:"
     idx=0
@@ -628,14 +701,24 @@ if [ "$MODE" = "status" ]; then
       repo="${MP_REPOS[$idx]}"
       c_state="-"
       x_state="-"
+      pkg_on=0
+      if pkg_is_enabled "$alias"; then pkg_on=1; fi
       if [ "$DET_CLAUDE" -eq 1 ]; then
-        if claude_has_marketplace "$alias"; then c_state="ok"; else c_state="missing"; fi
+        if claude_has_marketplace "$alias"; then
+          c_state="ok"
+        elif [ "$STAT_CLAUDE" -eq 1 ] && [ "$pkg_on" -eq 1 ]; then
+          c_state="missing"
+        fi
       fi
       if [ "$DET_CODEX" -eq 1 ]; then
-        if codex_has_marketplace "$alias"; then x_state="ok"; else x_state="missing"; fi
+        if codex_has_marketplace "$alias"; then
+          x_state="ok"
+        elif [ "$STAT_CODEX" -eq 1 ] && [ "$pkg_on" -eq 1 ]; then
+          x_state="missing"
+        fi
       fi
       enabled_tag=""
-      if [ "$HAS_SELECTION_FILE" -eq 1 ] && ! word_in_list "$alias" "$SELECTED_PACKAGES"; then
+      if [ "$pkg_on" -eq 0 ]; then
         enabled_tag=" [disabled]"
       fi
       printf "  %-16s %-28s claude:%-8s codex:%s%s\n" "$alias" "($repo)" "$c_state" "$x_state" "$enabled_tag"
@@ -647,6 +730,9 @@ if [ "$MODE" = "status" ]; then
   if [ "${#PLUGINS[@]}" -gt 0 ]; then
     echo "Plugins:"
     for spec in "${PLUGINS[@]}"; do
+      alias="${spec#*@}"
+      pkg_on=0
+      if pkg_is_enabled "$alias"; then pkg_on=1; fi
       c_state="-"
       x_state="-"
       a_state="-"
@@ -654,24 +740,32 @@ if [ "$MODE" = "status" ]; then
         if claude_has_plugin "$spec"; then
           ver="$(claude_plugin_version "$spec")"
           c_state="${ver:-ok}"
-        else
+        elif [ "$STAT_CLAUDE" -eq 1 ] && [ "$pkg_on" -eq 1 ]; then
           c_state="missing"
         fi
       fi
       if [ "$DET_CODEX" -eq 1 ]; then
-        if codex_has_plugin "$spec"; then x_state="ok"; else x_state="missing"; fi
+        if codex_has_plugin "$spec"; then
+          x_state="ok"
+        elif [ "$STAT_CODEX" -eq 1 ] && [ "$pkg_on" -eq 1 ]; then
+          x_state="missing"
+        fi
       fi
       if [ "$DET_ANTIGRAVITY" -eq 1 ]; then
         agy_cfg="$HOME/.gemini/config/skills.json"
         resolved="$(resolve_plugin_skills_dir "$spec" || true)"
-        if [ -n "$resolved" ] && [ -f "$agy_cfg" ] && [ "$HAS_JQ" -eq 1 ] && \
-           jq -e --arg p "$resolved" '(.entries // []) | any(.path == $p)' "$agy_cfg" >/dev/null 2>&1; then
+        if [ -n "$resolved" ] && [ -f "$agy_cfg" ] && [ "$HAS_JQ" -eq 1 ] &&
+          jq -e --arg p "$resolved" '(.entries // []) | any(.path == $p)' "$agy_cfg" >/dev/null 2>&1; then
           a_state="mounted"
-        else
+        elif [ "$STAT_ANTIGRAVITY" -eq 1 ] && [ "$pkg_on" -eq 1 ]; then
           a_state="unmounted"
         fi
       fi
-      printf "  %-34s claude:%-8s codex:%-8s antigravity:%s\n" "$spec" "$c_state" "$x_state" "$a_state"
+      enabled_tag=""
+      if [ "$pkg_on" -eq 0 ]; then
+        enabled_tag=" [disabled]"
+      fi
+      printf "  %-34s claude:%-8s codex:%-8s antigravity:%s%s\n" "$spec" "$c_state" "$x_state" "$a_state" "$enabled_tag"
     done
     echo ""
   fi
@@ -683,11 +777,64 @@ if [ "$MODE" = "status" ]; then
       rest="${entry#*|}"
       repo="${rest%%|*}"
       args="${rest#*|}"
+      pkg_on=0
+      if pkg_is_enabled "$id"; then pkg_on=1; fi
+
+      target_skills=()
+      if [ -z "$args" ] || [ "$args" = "--all" ]; then
+        while IFS= read -r s_name; do
+          if [ -n "$s_name" ]; then
+            target_skills+=("$s_name")
+          fi
+        done <<<"$(lockfile_skills_for_repo "$repo")"
+      else
+        # shellcheck disable=SC2206
+        target_skills=($args)
+      fi
+
+      total="${#target_skills[@]}"
+      c_present=0
+      a_present=0
+      for s_name in ${target_skills[@]+"${target_skills[@]}"}; do
+        if [ -d "$HOME/.claude/skills/$s_name" ] || [ -L "$HOME/.claude/skills/$s_name" ]; then
+          c_present=$((c_present + 1))
+        fi
+        if [ -d "$HOME/.agents/skills/$s_name" ]; then
+          a_present=$((a_present + 1))
+        fi
+      done
+
+      c_state="-"
+      if [ "$total" -gt 0 ] && [ "$c_present" -gt 0 ]; then
+        if [ "$c_present" -eq "$total" ]; then
+          c_state="ok ($c_present)"
+        else
+          c_state="${c_present}/${total}"
+        fi
+      elif [ "$STAT_CLAUDE" -eq 1 ] && [ "$pkg_on" -eq 1 ]; then
+        c_state="missing"
+      fi
+
+      a_state="-"
+      if [ "$total" -gt 0 ] && [ "$a_present" -gt 0 ]; then
+        if [ "$a_present" -eq "$total" ]; then
+          a_state="ok ($a_present)"
+        else
+          a_state="${a_present}/${total}"
+        fi
+      elif { [ "$STAT_CODEX" -eq 1 ] || [ "$STAT_ANTIGRAVITY" -eq 1 ]; } && [ "$pkg_on" -eq 1 ]; then
+        a_state="missing"
+      fi
+
       enabled_tag=""
-      if [ "$HAS_SELECTION_FILE" -eq 1 ] && ! word_in_list "$id" "$SELECTED_PACKAGES"; then
+      if [ "$pkg_on" -eq 0 ]; then
         enabled_tag=" [disabled]"
       fi
-      printf "  %-34s %s%s\n" "$repo" "${args:---all}" "$enabled_tag"
+      label="$repo"
+      if [ -n "$args" ] && [ "$args" != "--all" ]; then
+        label="$repo ($args)"
+      fi
+      printf "  %-34s claude:%-8s agents/codex/agy:%s%s\n" "$label" "$c_state" "$a_state" "$enabled_tag"
     done
     echo ""
   fi
@@ -699,12 +846,56 @@ if [ "$MODE" = "status" ]; then
       ver="${rest%%|*}"
       c_ver="$(impeccable_installed_version "$HOME/.claude/skills")"
       a_ver="$(impeccable_installed_version "$HOME/.agents/skills")"
+      c_state="${c_ver:--}"
+      a_state="${a_ver:--}"
+      pkg_on=0
+      if pkg_is_enabled "impeccable"; then pkg_on=1; fi
+      if [ -z "$c_ver" ] && [ "$STAT_CLAUDE" -eq 1 ] && [ "$pkg_on" -eq 1 ]; then
+        c_state="missing"
+      fi
+      if [ -z "$a_ver" ] && { [ "$STAT_CODEX" -eq 1 ] || [ "$STAT_ANTIGRAVITY" -eq 1 ]; } && [ "$pkg_on" -eq 1 ]; then
+        a_state="missing"
+      fi
       enabled_tag=""
-      if [ "$HAS_SELECTION_FILE" -eq 1 ] && ! word_in_list "impeccable" "$SELECTED_PACKAGES"; then
+      if [ "$pkg_on" -eq 0 ]; then
         enabled_tag=" [disabled]"
       fi
       printf "  impeccable (target: %-8s)      claude:%-8s agents/codex/agy:%s%s\n" \
-        "$ver" "${c_ver:--}" "${a_ver:--}" "$enabled_tag"
+        "$ver" "$c_state" "$a_state" "$enabled_tag"
+    done
+    echo ""
+  fi
+
+  if [ "${#LOCAL_SKILLS[@]}" -gt 0 ]; then
+    echo "Local skills (skills/*/SKILL.md):"
+    for s_name in "${LOCAL_SKILLS[@]}"; do
+      pkg_on=0
+      if pkg_is_enabled "$s_name"; then pkg_on=1; fi
+      c_state="-"
+      a_state="-"
+      if [ "$DET_CLAUDE" -eq 1 ]; then
+        if local_skill_is_linked "$HOME/.claude/skills/$s_name" "$SCRIPT_DIR/$s_name"; then
+          c_state="linked"
+        elif [ -e "$HOME/.claude/skills/$s_name" ] || [ -L "$HOME/.claude/skills/$s_name" ]; then
+          c_state="conflict"
+        elif [ "$STAT_CLAUDE" -eq 1 ] && [ "$pkg_on" -eq 1 ]; then
+          c_state="missing"
+        fi
+      fi
+      if [ "$DET_CODEX" -eq 1 ] || [ "$DET_ANTIGRAVITY" -eq 1 ]; then
+        if local_skill_is_linked "$HOME/.agents/skills/$s_name" "$SCRIPT_DIR/$s_name"; then
+          a_state="linked"
+        elif [ -e "$HOME/.agents/skills/$s_name" ] || [ -L "$HOME/.agents/skills/$s_name" ]; then
+          a_state="conflict"
+        elif { [ "$STAT_CODEX" -eq 1 ] || [ "$STAT_ANTIGRAVITY" -eq 1 ]; } && [ "$pkg_on" -eq 1 ]; then
+          a_state="missing"
+        fi
+      fi
+      enabled_tag=""
+      if [ "$pkg_on" -eq 0 ]; then
+        enabled_tag=" [disabled]"
+      fi
+      printf "  %-34s claude:%-8s agents/codex/agy:%s%s\n" "$s_name" "$c_state" "$a_state" "$enabled_tag"
     done
   fi
   exit 0
@@ -720,10 +911,12 @@ if [ "$USE_ALL" -eq 1 ]; then
   SELECTED_PACKAGES="$ALL_PKGS_STR"
   save_selection
 elif [ "$MODE" = "select" ]; then
-  def_agents="${SELECTED_AGENTS:-${DETECTED_AGENTS[*]}}"
-  def_pkgs="$SELECTED_PACKAGES"
   if [ "$HAS_SELECTION_FILE" -eq 0 ]; then
+    def_agents="${DEFAULT_AGENTS[*]+"${DEFAULT_AGENTS[*]}"}"
     def_pkgs="$ALL_PKGS_STR"
+  else
+    def_agents="$SELECTED_AGENTS"
+    def_pkgs="$SELECTED_PACKAGES"
   fi
   run_interactive_select "$def_agents" "$def_pkgs"
   for id in ${PKG_IDS[@]+"${PKG_IDS[@]}"}; do
@@ -731,7 +924,7 @@ elif [ "$MODE" = "select" ]; then
   done
 elif [ "$MODE" = "add" ]; then
   if [ "$HAS_SELECTION_FILE" -eq 0 ]; then
-    SELECTED_AGENTS="${DETECTED_AGENTS[*]}"
+    SELECTED_AGENTS="${DEFAULT_AGENTS[*]+"${DEFAULT_AGENTS[*]}"}"
   fi
   if [ "${#ACTION_ARGS[@]}" -gt 0 ]; then
     for raw_q in "${ACTION_ARGS[@]}"; do
@@ -773,7 +966,7 @@ elif [ "$MODE" = "add" ]; then
   save_selection
 elif [ "$MODE" = "remove" ]; then
   if [ "$HAS_SELECTION_FILE" -eq 0 ]; then
-    SELECTED_AGENTS="${DETECTED_AGENTS[*]}"
+    SELECTED_AGENTS="${DEFAULT_AGENTS[*]+"${DEFAULT_AGENTS[*]}"}"
     SELECTED_PACKAGES="$ALL_PKGS_STR"
   fi
   TO_DISABLE=()
@@ -830,12 +1023,12 @@ elif [ "$HAS_SELECTION_FILE" -eq 0 ]; then
   # First-time initialization!
   if [ -t 0 ] && [ -t 2 ]; then
     info "First-time AI skills setup for this machine:"
-    run_interactive_select "${DETECTED_AGENTS[*]}" "$ALL_PKGS_STR"
+    run_interactive_select "${DEFAULT_AGENTS[*]+"${DEFAULT_AGENTS[*]}"}" "$ALL_PKGS_STR"
     for id in ${PKG_IDS[@]+"${PKG_IDS[@]}"}; do
       seed_prev_managed_for_package "$id"
     done
   else
-    SELECTED_AGENTS="${DETECTED_AGENTS[*]}"
+    SELECTED_AGENTS="${DEFAULT_AGENTS[*]+"${DEFAULT_AGENTS[*]}"}"
     SELECTED_PACKAGES="$ALL_PKGS_STR"
     save_selection
   fi
@@ -917,6 +1110,17 @@ if [ "${#IMPECCABLE_SPECS[@]}" -gt 0 ] && word_in_list "impeccable" "$SELECTED_P
   if [ "$ACT_CODEX" -eq 1 ] || [ "$ACT_ANTIGRAVITY" -eq 1 ]; then
     add_desired "impeccable|agents|impeccable"
   fi
+fi
+
+if [ "${#LOCAL_SKILLS[@]}" -gt 0 ]; then
+  for s_name in "${LOCAL_SKILLS[@]}"; do
+    if word_in_list "$s_name" "$SELECTED_PACKAGES"; then
+      if [ "$ACT_CLAUDE" -eq 1 ]; then add_desired "local|claude|$s_name"; fi
+      if [ "$ACT_CODEX" -eq 1 ] || [ "$ACT_ANTIGRAVITY" -eq 1 ]; then
+        add_desired "local|agents|$s_name"
+      fi
+    fi
+  done
 fi
 
 # ----------------------------------------------------------------------------
@@ -1003,9 +1207,9 @@ if [ "${#PREV_MANAGED[@]}" -gt 0 ]; then
         fi
       fi
       # Delete canonical ~/.agents/skills/<target> only when NO active agent desires it
-      if ! line_in_array "skill|claude|$target" ${DESIRED_MANAGED[@]+"${DESIRED_MANAGED[@]}"} && \
-         ! line_in_array "skill|codex|$target" ${DESIRED_MANAGED[@]+"${DESIRED_MANAGED[@]}"} && \
-         ! line_in_array "skill|antigravity|$target" ${DESIRED_MANAGED[@]+"${DESIRED_MANAGED[@]}"}; then
+      if ! line_in_array "skill|claude|$target" ${DESIRED_MANAGED[@]+"${DESIRED_MANAGED[@]}"} &&
+        ! line_in_array "skill|codex|$target" ${DESIRED_MANAGED[@]+"${DESIRED_MANAGED[@]}"} &&
+        ! line_in_array "skill|antigravity|$target" ${DESIRED_MANAGED[@]+"${DESIRED_MANAGED[@]}"}; then
         if [ -d "$HOME/.agents/skills/$target" ]; then
           rm -rf "$HOME/.agents/skills/$target"
           ok "Removed skill '$target' from ~/.agents/skills"
@@ -1021,6 +1225,20 @@ if [ "${#PREV_MANAGED[@]}" -gt 0 ]; then
       fi
       if [ ! -d "$HOME/.claude/skills/impeccable" ] && [ ! -d "$HOME/.agents/skills/impeccable" ] && [ -d "$HOME/.impeccable" ]; then
         rm -rf "$HOME/.impeccable"
+      fi
+    elif [ "$kind" = "local" ]; then
+      if [ "$agent" = "claude" ]; then
+        dst="$HOME/.claude/skills/$target"
+        if local_skill_is_linked "$dst" "$SCRIPT_DIR/$target"; then
+          rm -f "$dst"
+          ok "Unlinked local skill '$target' from Claude (~/.claude/skills/$target)"
+        fi
+      elif [ "$agent" = "agents" ]; then
+        dst="$HOME/.agents/skills/$target"
+        if local_skill_is_linked "$dst" "$SCRIPT_DIR/$target"; then
+          rm -f "$dst"
+          ok "Unlinked local skill '$target' from ~/.agents/skills/$target"
+        fi
       fi
     fi
   done
@@ -1252,7 +1470,7 @@ if [ "${#NPX_SKILLS[@]}" -gt 0 ]; then
       if [ -z "$raw_args" ] || [ "$raw_args" = "--all" ]; then
         if ! npx_repo_installed "$repo"; then
           info "Installing all skills from $repo"
-          npx -y skills add "$repo" --all "${AGENT_FLAGS[@]}" -g -y
+          npx -y skills add "$repo" --skill '*' "${AGENT_FLAGS[@]}" -g -y
           ok "Installed skills from $repo"
         fi
         # Record newly discovered --all skill names into DESIRED_MANAGED
@@ -1304,7 +1522,10 @@ if [ "${#IMPECCABLE_SPECS[@]}" -gt 0 ] && word_in_list "impeccable" "$SELECTED_P
     if [ "$HAS_NPX" -eq 0 ]; then
       warn "npx not found; skipping impeccable installation."
     else
-      PROVIDERS_CSV="$(IFS=,; echo "${PROVIDERS[*]}")"
+      PROVIDERS_CSV="$(
+        IFS=,
+        echo "${PROVIDERS[*]}"
+      )"
 
       for entry in "${IMPECCABLE_SPECS[@]}"; do
         rest="${entry#*|}"
@@ -1346,8 +1567,7 @@ if [ "${#IMPECCABLE_SPECS[@]}" -gt 0 ] && word_in_list "impeccable" "$SELECTED_P
 
         for launcher in \
           "$HOME/.agents/skills/impeccable/scripts/impeccable" \
-          "$HOME/.claude/skills/impeccable/scripts/impeccable"
-        do
+          "$HOME/.claude/skills/impeccable/scripts/impeccable"; do
           if [ -f "$launcher" ]; then
             sh "$launcher" engine-probe >/dev/null 2>&1 || true
             break
@@ -1356,6 +1576,24 @@ if [ "${#IMPECCABLE_SPECS[@]}" -gt 0 ] && word_in_list "impeccable" "$SELECTED_P
       done
     fi
   fi
+fi
+
+# ----------------------------------------------------------------------------
+# Step 6: Sync Local Dotfiles Skills (skills/*/SKILL.md)
+# ----------------------------------------------------------------------------
+if [ "${#LOCAL_SKILLS[@]}" -gt 0 ]; then
+  for s_name in "${LOCAL_SKILLS[@]}"; do
+    if ! word_in_list "$s_name" "$SELECTED_PACKAGES"; then
+      continue
+    fi
+    src="$SCRIPT_DIR/$s_name"
+    if [ "$ACT_CODEX" -eq 1 ] || [ "$ACT_ANTIGRAVITY" -eq 1 ]; then
+      sync_local_skill_link "$s_name" "$src" "$HOME/.agents/skills/$s_name"
+    fi
+    if [ "$ACT_CLAUDE" -eq 1 ]; then
+      sync_local_skill_link "$s_name" "$src" "$HOME/.claude/skills/$s_name"
+    fi
+  done
 fi
 
 # ----------------------------------------------------------------------------

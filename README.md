@@ -152,6 +152,7 @@ Global AI skills and plugins are declared in [`skills/Skillsfile`](skills/Skills
 - **Native Marketplace Plugins (`marketplace` + `plugin`)**: Installed natively in Claude Code and Codex (preserving slash namespaces and lifecycle hooks), and mounted zero-copy into Antigravity via `~/.gemini/config/skills.json` without duplicating files in `~/.agents/skills/`.
 - **Standard `SKILL.md` Packages (`skill`)**: Installed globally via `npx skills add -g` into `~/.agents/skills/` and `~/.claude/skills/`.
 - **Dedicated CLI Installers (`impeccable`)**: Runs Impeccable's official installer per agent build and warms its engine cache.
+- **Local Custom Skills (`skills/<name>/SKILL.md`)**: Auto-discovered alongside `Skillsfile` and symlinked into `~/.agents/skills/<name>` (and `~/.claude/skills/<name>` if `claude` is enabled).
 
 ### Included by Default
 
@@ -174,9 +175,9 @@ dot skills --status         # Show target agents, enabled packages, and versions
 dot skills --update         # Upgrade all enabled marketplaces, plugins, and skills
 ```
 
-- **First-Time Initialization**: Prompts interactively to pick which detected agents (`claude`, `codex`, `antigravity`) and which `Skillsfile` packages to enable on the current machine (for example, keeping a work laptop minimal).
+- **First-Time Initialization**: Prompts interactively to pick which detected agents (defaults to `codex` and `antigravity`; `claude` can also be toggled or enabled via `--all`) and which `Skillsfile` / local skill packages to enable on the current machine (for example, keeping a work laptop minimal).
 - **Switching Agents / Uninstalling**: Unchecking an agent or package via `dot skills select` (or running `dot skills remove`, or deleting an entry from `Skillsfile`) diffs against `~/.local/state/dotfiles-skills/managed.list` and uninstalls only items previously managed by `Skillsfile`, leaving manually installed skills untouched.
-- **Adding Future Skills**: Append a line to [`skills/Skillsfile`](skills/Skillsfile) and run `dot skills add <name>` (or `dot skills select`).
+- **Adding Future Skills**: Append a line to [`skills/Skillsfile`](skills/Skillsfile) or create `skills/<name>/SKILL.md`, then run `dot skills add <name>` (or `dot skills select`).
 
 ## ZSH Plugins
 
