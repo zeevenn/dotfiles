@@ -1,5 +1,5 @@
 # npm configuration
-# Public settings only - sensitive data goes in ~/.localrc or ~/.dotfiles/node/env.local
+# Public settings only - auth tokens and local overrides go in ~/.npmrc
 
 # Global package path
 prefix=~/.npm-global
