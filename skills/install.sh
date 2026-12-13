@@ -512,6 +512,8 @@ impeccable_installed_version() {
   fi
 }
 
+# Antigravity's global ~/.gemini/config/skills.json loader requires absolute
+# paths (it does not expand `~/`), so return absolute paths directly.
 resolve_plugin_skills_dir() {
   local spec="$1"
   local plugin_name="${spec%@*}"
@@ -535,14 +537,14 @@ resolve_plugin_skills_dir() {
         candidate="$root/skills"
       fi
       if [ -d "$candidate" ]; then
-        to_tilde_path "$candidate"
+        printf '%s\n' "$candidate"
         return 0
       fi
     fi
 
     for candidate in "$root/$plugin_name/skills" "$root/skills"; do
       if [ -d "$candidate" ]; then
-        to_tilde_path "$candidate"
+        printf '%s\n' "$candidate"
         return 0
       fi
     done
@@ -552,7 +554,7 @@ resolve_plugin_skills_dir() {
   if [ -d "$codex_cache" ]; then
     candidate="$(ls -1dt "$codex_cache"/*/skills 2>/dev/null | head -n 1 || true)"
     if [ -n "$candidate" ] && [ -d "$candidate" ]; then
-      to_tilde_path "$candidate"
+      printf '%s\n' "$candidate"
       return 0
     fi
   fi
