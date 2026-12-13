@@ -53,58 +53,68 @@ while test $# -gt 0; do
 done
 
 export ZSH="$HOME/.dotfiles"
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
+mkdir -p "$STATE_DIR"
 
 # Update dotfiles themselves
 echo "› git pull"
-
-PREV_HEAD=$(git -C "$ZSH" rev-parse HEAD 2>/dev/null || echo "")
-
 git -C "$ZSH" pull
 
-NEW_HEAD=$(git -C "$ZSH" rev-parse HEAD 2>/dev/null || echo "")
-
-FIRST_RUN=0
-if [ -z "$PREV_HEAD" ]; then
-  FIRST_RUN=1
-  CHANGED_FILES=""
-elif [ "$PREV_HEAD" = "$NEW_HEAD" ]; then
-  CHANGED_FILES=""
-else
-  CHANGED_FILES=$(git -C "$ZSH" diff --name-only "$PREV_HEAD".."$NEW_HEAD" 2>/dev/null || echo "")
-fi
-
-should_run() {
-  local trigger_matched="$1"
-  [ -n "$FORCE" ] || [ "$FIRST_RUN" = "1" ] || [ "$trigger_matched" = "1" ]
+hash_files() {
+  if [ "$#" -eq 0 ]; then
+    echo "empty"
+    return 0
+  fi
+  shasum -a 256 "$@" 2>/dev/null | shasum -a 256 | awk '{print $1}'
 }
 
-if echo "$CHANGED_FILES" | grep -q "macos/set-defaults"; then
-  DEFAULTS_CHANGED=1
-else
-  DEFAULTS_CHANGED=0
-fi
+needs_run() {
+  local key="$1"
+  local current_hash="$2"
+  local state_file="$STATE_DIR/${key}.sha256"
+  if [ -n "$FORCE" ] || [ ! -f "$state_file" ]; then
+    return 0
+  fi
+  [ "$(cat "$state_file" 2>/dev/null || echo "")" != "$current_hash" ]
+}
 
-if echo "$CHANGED_FILES" | grep -qE "(^Brewfile$|install\.sh$)"; then
-  INSTALL_CHANGED=1
-else
-  INSTALL_CHANGED=0
-fi
+mark_done() {
+  local key="$1"
+  local current_hash="$2"
+  printf '%s\n' "$current_hash" > "$STATE_DIR/${key}.sha256"
+}
 
-if echo "$CHANGED_FILES" | grep -qE "^(java|react-native|flutter)/"; then
-  OPTIONAL_CHANGED=1
-else
-  OPTIONAL_CHANGED=0
-fi
+DEFAULTS_HASH=$(hash_files "$ZSH/macos/set-defaults.sh")
+BREWFILE_HASH=$(hash_files "$ZSH/Brewfile")
 
-if echo "$CHANGED_FILES" | grep -qE "^skills/"; then
-  SKILLS_CHANGED=1
-else
-  SKILLS_CHANGED=0
-fi
+INSTALLER_FILES=()
+while IFS= read -r f; do
+  INSTALLER_FILES+=("$f")
+done < <(find "$ZSH" -maxdepth 2 -name install.sh \
+  -not -path "$ZSH/script/*" \
+  -not -path "$ZSH/homebrew/*" \
+  -not -path "$ZSH/skills/*" \
+  -not -path "$ZSH/java/*" \
+  -not -path "$ZSH/react-native/*" \
+  -not -path "$ZSH/flutter/*" | sort)
+INSTALLERS_HASH=$(hash_files "${INSTALLER_FILES[@]}")
+
+OPTIONAL_FILES=()
+for topic in java react-native flutter; do
+  [ -f "$ZSH/$topic/install.sh" ] && OPTIONAL_FILES+=("$ZSH/$topic/install.sh")
+done
+OPTIONAL_HASH=$(hash_files "${OPTIONAL_FILES[@]}")
+
+SKILLS_FILES=()
+while IFS= read -r f; do
+  SKILLS_FILES+=("$f")
+done < <(find "$ZSH/skills" -maxdepth 2 \( -name Skillsfile -o -name install.sh -o -name SKILL.md \) 2>/dev/null | sort)
+SKILLS_HASH=$(hash_files "${SKILLS_FILES[@]}")
 
 # Set macOS defaults
-if should_run "$DEFAULTS_CHANGED"; then
+if needs_run "defaults" "$DEFAULTS_HASH"; then
   "$ZSH/macos/set-defaults.sh"
+  mark_done "defaults" "$DEFAULTS_HASH"
 else
   echo "› skipping set-defaults (no changes)"
 fi
@@ -119,22 +129,36 @@ fi
 echo "› script/link"
 "$ZSH/script/link"
 
-# Install core dependencies
-if should_run "$INSTALL_CHANGED"; then
-  echo "› brew tap"
-  brew tap laishulu/homebrew
+# Sync Brewfile packages
+if needs_run "brewfile" "$BREWFILE_HASH"; then
   echo "› brew bundle"
   brew bundle --file="$ZSH/Brewfile"
+  mark_done "brewfile" "$BREWFILE_HASH"
+else
+  echo "› skipping brew bundle (no changes)"
+fi
+
+# Run topic installers when changed
+if needs_run "installers" "$INSTALLERS_HASH" || needs_run "optional" "$OPTIONAL_HASH"; then
   echo "› script/install"
-  if [ "$OPTIONAL_CHANGED" = "1" ] || [ -n "$FORCE" ]; then
+  if needs_run "optional" "$OPTIONAL_HASH" || [ -n "$FORCE" ]; then
     "$ZSH/script/install" --all
   else
     "$ZSH/script/install"
   fi
-elif [ "$SKILLS_CHANGED" = "1" ] && [ -f "$ZSH/skills/install.sh" ]; then
+  mark_done "installers" "$INSTALLERS_HASH"
+  mark_done "optional" "$OPTIONAL_HASH"
+  mark_done "skills" "$SKILLS_HASH"
+elif needs_run "skills" "$SKILLS_HASH" && [ -f "$ZSH/skills/install.sh" ]; then
   echo "› skills/install.sh"
   chmod +x "$ZSH/skills/install.sh" 2>/dev/null || true
   bash "$ZSH/skills/install.sh"
+  mark_done "skills" "$SKILLS_HASH"
 else
-  echo "› skipping install (no changes)"
+  echo "› skipping topic installers (no changes)"
+fi
+
+# Clear cached zsh completions on forced run so next shell regenerates them
+if [ -n "$FORCE" ]; then
+  rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/zsh/completions" "$HOME/.zcompdump"
 fi
