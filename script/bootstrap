@@ -116,7 +116,10 @@ setup_ssh_key() {
 generate_ssh_config() {
   local proxy_host="$1"
   local proxy_port="$2"
-  local ssh_config_local="$DOTFILES_ROOT/.ssh/config.local"
+  local ssh_config_local="$HOME/.ssh/config.local"
+
+  mkdir -p "$HOME/.ssh"
+  chmod 700 "$HOME/.ssh"
 
   cat >"$ssh_config_local" <<EOF
 # Local SSH configuration (machine-specific)
@@ -188,6 +191,20 @@ EOF
   else
     success 'proxy already configured'
   fi
+
+  # Apply proxy settings in the current bootstrap process for git/curl/brew
+  if [ -f "$DOTFILES_ROOT/proxy/env.local" ]; then
+    # shellcheck disable=SC1091
+    source "$DOTFILES_ROOT/proxy/env.local"
+    if [ -n "${DOTFILES_PROXY_URL:-}" ]; then
+      export HTTP_PROXY="$DOTFILES_PROXY_URL"
+      export HTTPS_PROXY="$DOTFILES_PROXY_URL"
+      export http_proxy="$DOTFILES_PROXY_URL"
+      export https_proxy="$DOTFILES_PROXY_URL"
+      export NO_PROXY="localhost,127.0.0.1,*.local"
+      export no_proxy="$NO_PROXY"
+    fi
+  fi
 }
 
 install_zinit() {
@@ -232,12 +249,15 @@ section "Creating Symlinks"
 
 section "Installing Dependencies"
 if [ "$(uname -s)" == "Darwin" ]; then
-  # Install Homebrew
+  # Install Homebrew and make it available in this shell
   "$DOTFILES_ROOT/homebrew/install.sh"
+  if [ -x /opt/homebrew/bin/brew ]; then
+    eval "$(/opt/homebrew/bin/brew shellenv)"
+  elif [ -x /usr/local/bin/brew ]; then
+    eval "$(/usr/local/bin/brew shellenv)"
+  fi
 
   # Install core packages
-  info "brew tap"
-  brew tap laishulu/homebrew
   info "brew bundle"
   brew bundle --file="$DOTFILES_ROOT/Brewfile"
   success "brew dependencies installed"
