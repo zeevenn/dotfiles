@@ -60,3 +60,7 @@ if command -v zoxide &> /dev/null; then
   alias z='__zoxide_z'
   alias zi='__zoxide_zi'
 fi
+
+
+# Added by Antigravity CLI installer
+export PATH="/Users/zeevenn/.local/bin:$PATH"
