@@ -6,7 +6,7 @@ alias ..='cd ..'
 alias ...='cd ../..'
 alias ....='cd ../../..'
 
-alias zshconfig='code ~/dotfiles'
+alias zshconfig='code "$ZSH"'
 
 # === Modern CLI tools (if installed via Brewfile) ===
 # ls replacement with eza

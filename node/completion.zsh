@@ -1,4 +1,2 @@
 # fnm completion
-if command -v fnm &> /dev/null; then
-  eval "$(fnm completions --shell zsh)"
-fi
+_dotfiles_cache_completion fnm fnm fnm completions --shell zsh

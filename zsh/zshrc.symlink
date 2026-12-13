@@ -10,7 +10,7 @@ then
 fi
 
 # Source local configuration if it exists
-for file in $ZSH/**/env.local
+for file in $ZSH/**/env.local(N)
 do
   [[ -f $file ]] && source $file
 done
@@ -42,9 +42,39 @@ do
   source $file
 done
 
+# Cache directory for generated CLI completions
+ZSH_COMPLETIONS_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/zsh/completions"
+[[ -d "$ZSH_COMPLETIONS_CACHE" ]] && fpath=("$ZSH_COMPLETIONS_CACHE" $fpath)
+
+# Cache a CLI completion script in $ZSH_COMPLETIONS_CACHE and register autoloading.
+# Regenerates automatically when missing or when the binary is newer than the cache.
+_dotfiles_cache_completion() {
+  local name="$1" bin="$2"
+  shift 2
+  local bin_path="${commands[$bin]}"
+  [[ -n "$bin_path" ]] || return 0
+
+  local cache_file="$ZSH_COMPLETIONS_CACHE/_$name"
+  if [[ ! -s "$cache_file" || "$bin_path" -nt "$cache_file" ]]; then
+    mkdir -p "$ZSH_COMPLETIONS_CACHE"
+    "$@" > "$cache_file" 2>/dev/null || { rm -f "$cache_file"; return 1; }
+    fpath=("$ZSH_COMPLETIONS_CACHE" $fpath)
+  fi
+
+  autoload -Uz "_$name"
+  compdef "_$name" "$name"
+}
+
 # initialize autocomplete here, otherwise functions won't be loaded
-autoload -U compinit
-compinit -d "$HOME/.zcompdump"
+# Use cached compdump when fresh (< 24h) to speed up shell startup.
+autoload -Uz compinit
+zcompdump_fresh=("$HOME/.zcompdump"(N.mh-24))
+if (( ${#zcompdump_fresh} )); then
+  compinit -C -d "$HOME/.zcompdump"
+else
+  compinit -d "$HOME/.zcompdump"
+fi
+unset zcompdump_fresh
 
 # load every completion after autocomplete loads
 for file in ${(M)config_files:#*/completion.zsh}
@@ -60,7 +90,3 @@ if command -v zoxide &> /dev/null; then
   alias z='__zoxide_z'
   alias zi='__zoxide_zi'
 fi
-
-
-# Added by Antigravity CLI installer
-export PATH="/Users/zeevenn/.local/bin:$PATH"

@@ -1,9 +1,8 @@
 # Loaded after compinit by zshrc.
-if command -v rustup >/dev/null 2>&1; then
-  eval "$(rustup completions zsh)"
-  compdef _rustup rustup
+if (( $+commands[rustup] )); then
+  _dotfiles_cache_completion rustup rustup rustup completions zsh
 
-  # Cargo's script invokes _cargo itself, so load it inside a completion call.
+  # Cargo's script invokes _cargo itself, so load it lazily on first completion.
   _cargo() {
     eval "$(rustup completions zsh cargo)"
   }
