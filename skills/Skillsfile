@@ -46,3 +46,4 @@ impeccable latest --no-hooks
 # skill vercel-labs/skills find-skills
 skill expo/skills --all
 skill google-gemini/demolab --all
+skill heygen-com/hyperframes --all
