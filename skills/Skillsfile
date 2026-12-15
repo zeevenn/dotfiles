@@ -47,3 +47,4 @@ impeccable latest --no-hooks
 skill expo/skills --all
 skill google-gemini/demolab --all
 skill heygen-com/hyperframes --all
+skill op7418/guizang-social-card-skill --all
